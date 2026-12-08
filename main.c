@@ -20,6 +20,8 @@ typedef struct Event
 static bool number(const char *text, int *out);
 static bool parse_event(const char *line, Event *out);
 static bool should_archive(size_t count);
+static bool is_duplicate(Event a, Event b);
+static size_t filter_duplicates(const Event input[], size_t count, Event kept[]);
 static void process_batch(const Event buffer[], size_t count);
 static void print_event(Event event);
 
@@ -124,12 +126,40 @@ static bool should_archive(size_t count)
     return count * 100 >= CAPACITY * 70;
 }
 
-static void process_batch(const Event buffer[], size_t count)
+static bool is_duplicate(Event a, Event b)
 {
-    printf("Batch: %zu\n", count);
+    int difference = a.errors - b.errors;
+    return a.node == b.node && a.jobs == b.jobs
+        && difference >= -1 && difference <= 1;
+}
+
+static size_t filter_duplicates(const Event input[], size_t count, Event kept[])
+{
+    size_t used = 0;
     for (size_t i = 0; i < count; ++i)
     {
-        print_event(buffer[i]);
+        size_t j = 0;
+        while (j < used && !is_duplicate(input[i], kept[j]))
+        {
+            ++j;
+        }
+        if (j == used)
+        {
+            kept[used++] = input[i];
+        }
+    }
+    return used;
+}
+
+static void process_batch(const Event buffer[], size_t count)
+{
+    Event kept[CAPACITY];
+    size_t unique = filter_duplicates(buffer, count, kept);
+    printf("Batch: %zu\n", count);
+    printf("Unique: %zu\n", unique);
+    for (size_t i = 0; i < unique; ++i)
+    {
+        print_event(kept[i]);
     }
 }
 
