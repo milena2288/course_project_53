@@ -6,7 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { LINE_SIZE = 128 };
+enum
+{
+    LINE_SIZE = 128,
+    CAPACITY = 10
+};
 
 typedef struct Event
 {
@@ -15,11 +19,15 @@ typedef struct Event
 
 static bool number(const char *text, int *out);
 static bool parse_event(const char *line, Event *out);
+static bool should_archive(size_t count);
+static void process_batch(const Event buffer[], size_t count);
 static void print_event(Event event);
 
 int main(void)
 {
     char line[LINE_SIZE];
+    Event buffer[CAPACITY];
+    size_t count = 0;
     size_t received = 0;
     size_t invalid = 0;
 
@@ -44,13 +52,23 @@ int main(void)
             fprintf(stderr, "Invalid line %zu\n", received);
             continue;
         }
-        print_event(event);
+        buffer[count++] = event;
+        if (should_archive(count))
+        {
+            process_batch(buffer, count);
+            count = 0;
+        }
     }
 
     if (ferror(stdin))
     {
         perror("Input");
         return 1;
+    }
+    printf("Pending: %zu\n", count);
+    if (count > 0)
+    {
+        process_batch(buffer, count);
     }
     printf("Received: %zu, invalid: %zu\n", received, invalid);
     return 0;
@@ -86,23 +104,33 @@ static bool parse_event(const char *line, Event *out)
     }
 
     char hour[3], minute[3];
-    if (sscanf(time, "%2[0-9]:%2[0-9]%c", hour, minute, &extra) != 2
-        || strlen(minute) != 2)
+    if (sscanf(time, "%2[0-9]:%2[0-9]%c", hour, minute, &extra) != 2 || strlen(minute) != 2)
     {
         return false;
     }
 
     Event event;
-    if (!number(hour, &event.h) || event.h > 23
-        || !number(minute, &event.m) || event.m > 59
-        || !number(node, &event.node) || !number(jobs, &event.jobs)
-        || !number(errors, &event.errors))
+    if (!number(hour, &event.h) || event.h > 23 || !number(minute, &event.m) || event.m > 59 || !number(node, &event.node) || !number(jobs, &event.jobs) || !number(errors, &event.errors))
     {
         return false;
     }
 
     *out = event;
     return true;
+}
+
+static bool should_archive(size_t count)
+{
+    return count * 100 >= CAPACITY * 70;
+}
+
+static void process_batch(const Event buffer[], size_t count)
+{
+    printf("Batch: %zu\n", count);
+    for (size_t i = 0; i < count; ++i)
+    {
+        print_event(buffer[i]);
+    }
 }
 
 static void print_event(Event event)
