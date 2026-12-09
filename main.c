@@ -22,11 +22,18 @@ static bool parse_event(const char *line, Event *out);
 static bool should_archive(size_t count);
 static bool is_duplicate(Event a, Event b);
 static size_t filter_duplicates(const Event input[], size_t count, Event kept[]);
-static void process_batch(const Event buffer[], size_t count);
+static size_t find_above(const Event events[], size_t count, int threshold, Event hits[]);
+static void process_batch(const Event buffer[], size_t count, int threshold);
 static void print_event(Event event);
 
-int main(void)
+int main(int argc, char **argv)
 {
+    int threshold = 10;
+    if (argc > 2 || (argc == 2 && !number(argv[1], &threshold)))
+    {
+        fputs("Usage: archive [nonnegative_threshold]\n", stderr);
+        return 1;
+    }
     char line[LINE_SIZE];
     Event buffer[CAPACITY];
     size_t count = 0;
@@ -57,7 +64,7 @@ int main(void)
         buffer[count++] = event;
         if (should_archive(count))
         {
-            process_batch(buffer, count);
+            process_batch(buffer, count, threshold);
             count = 0;
         }
     }
@@ -70,7 +77,7 @@ int main(void)
     printf("Pending: %zu\n", count);
     if (count > 0)
     {
-        process_batch(buffer, count);
+        process_batch(buffer, count, threshold);
     }
     printf("Received: %zu, invalid: %zu\n", received, invalid);
     return 0;
@@ -151,15 +158,35 @@ static size_t filter_duplicates(const Event input[], size_t count, Event kept[])
     return used;
 }
 
-static void process_batch(const Event buffer[], size_t count)
+static size_t find_above(const Event events[], size_t count, int threshold, Event hits[])
+{
+    size_t found = 0;
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (events[i].jobs > threshold)
+        {
+            hits[found++] = events[i];
+        }
+    }
+    return found;
+}
+
+static void process_batch(const Event buffer[], size_t count, int threshold)
 {
     Event kept[CAPACITY];
     size_t unique = filter_duplicates(buffer, count, kept);
+    Event hits[CAPACITY];
+    size_t found = find_above(kept, unique, threshold, hits);
     printf("Batch: %zu\n", count);
     printf("Unique: %zu\n", unique);
     for (size_t i = 0; i < unique; ++i)
     {
         print_event(kept[i]);
+    }
+    printf("Above %d: %zu\n", threshold, found);
+    for (size_t i = 0; i < found; ++i)
+    {
+        print_event(hits[i]);
     }
 }
 
