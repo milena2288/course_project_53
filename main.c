@@ -23,6 +23,7 @@ static bool should_archive(size_t count);
 static bool is_duplicate(Event a, Event b);
 static size_t filter_duplicates(const Event input[], size_t count, Event kept[]);
 static size_t find_above(const Event events[], size_t count, int threshold, Event hits[]);
+static void sort_errors(Event events[], size_t count);
 static void process_batch(const Event buffer[], size_t count, int threshold);
 static void print_event(Event event);
 
@@ -171,12 +172,28 @@ static size_t find_above(const Event events[], size_t count, int threshold, Even
     return found;
 }
 
+static void sort_errors(Event events[], size_t count)
+{
+    for (size_t i = 1; i < count; ++i)
+    {
+        Event key = events[i];
+        size_t j = i;
+        while (j > 0 && events[j - 1].errors < key.errors)
+        {
+            events[j] = events[j - 1];
+            --j;
+        }
+        events[j] = key;
+    }
+}
+
 static void process_batch(const Event buffer[], size_t count, int threshold)
 {
     Event kept[CAPACITY];
     size_t unique = filter_duplicates(buffer, count, kept);
     Event hits[CAPACITY];
     size_t found = find_above(kept, unique, threshold, hits);
+    sort_errors(kept, unique);
     printf("Batch: %zu\n", count);
     printf("Unique: %zu\n", unique);
     for (size_t i = 0; i < unique; ++i)
