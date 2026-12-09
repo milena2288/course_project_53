@@ -24,17 +24,28 @@ static bool is_duplicate(Event a, Event b);
 static size_t filter_duplicates(const Event input[], size_t count, Event kept[]);
 static size_t find_above(const Event events[], size_t count, int threshold, Event hits[]);
 static void sort_errors(Event events[], size_t count);
-static void process_batch(const Event buffer[], size_t count, int threshold);
-static void print_event(Event event);
+static bool write_events(FILE *dest, const Event events[], size_t count);
+static bool process_batch(FILE *archive, const Event buffer[], size_t count,
+                          int threshold, size_t *written);
 
 int main(int argc, char **argv)
 {
     int threshold = 10;
-    if (argc > 2 || (argc == 2 && !number(argv[1], &threshold)))
+    if (argc > 3 || (argc >= 2 && !number(argv[1], &threshold)))
     {
-        fputs("Usage: archive [nonnegative_threshold]\n", stderr);
+        fputs("Usage: archive [nonnegative_threshold [new_archive_path]]\n", stderr);
         return 1;
     }
+    const char *path = argc == 3 ? argv[2] : "archive.txt";
+    FILE *archive = fopen(path, "wx");
+    if (archive == NULL)
+    {
+        perror(path);
+        return 1;
+    }
+
+    bool ok = true;
+    size_t written = 0;
     char line[LINE_SIZE];
     Event buffer[CAPACITY];
     size_t count = 0;
@@ -65,7 +76,11 @@ int main(int argc, char **argv)
         buffer[count++] = event;
         if (should_archive(count))
         {
-            process_batch(buffer, count, threshold);
+            ok = process_batch(archive, buffer, count, threshold, &written);
+            if (!ok)
+            {
+                break;
+            }
             count = 0;
         }
     }
@@ -73,14 +88,28 @@ int main(int argc, char **argv)
     if (ferror(stdin))
     {
         perror("Input");
+        ok = false;
+    }
+    if (ok && count > 0)
+    {
+        ok = process_batch(archive, buffer, count, threshold, &written);
+    }
+    if (fclose(archive) != 0)
+    {
+        ok = false;
+    }
+    if (!ok)
+    {
+        fputs("I/O error; discarding incomplete archive.\n", stderr);
+        if (remove(path) != 0)
+        {
+            perror(path);
+        }
         return 1;
     }
-    printf("Pending: %zu\n", count);
-    if (count > 0)
-    {
-        process_batch(buffer, count, threshold);
-    }
-    printf("Received: %zu, invalid: %zu\n", received, invalid);
+    size_t valid = received - invalid;
+    printf("Received=%zu invalid=%zu before_filter=%zu duplicates=%zu written=%zu\n",
+           received, invalid, valid, valid - written, written);
     return 0;
 }
 
@@ -187,30 +216,37 @@ static void sort_errors(Event events[], size_t count)
     }
 }
 
-static void process_batch(const Event buffer[], size_t count, int threshold)
+static bool write_events(FILE *dest, const Event events[], size_t count)
+{
+    for (size_t i = 0; i < count; ++i)
+    {
+        const Event e = events[i];
+        if (fprintf(dest, "%02d:%02d %d %d %d\n", e.h, e.m, e.node, e.jobs, e.errors) < 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool process_batch(FILE *archive, const Event buffer[], size_t count,
+                          int threshold, size_t *written)
 {
     Event kept[CAPACITY];
     size_t unique = filter_duplicates(buffer, count, kept);
     Event hits[CAPACITY];
     size_t found = find_above(kept, unique, threshold, hits);
     sort_errors(kept, unique);
-    printf("Batch: %zu\n", count);
-    printf("Unique: %zu\n", unique);
-    for (size_t i = 0; i < unique; ++i)
+    if (!write_events(archive, kept, unique))
     {
-        print_event(kept[i]);
+        return false;
     }
-    printf("Above %d: %zu\n", threshold, found);
-    for (size_t i = 0; i < found; ++i)
+    if (printf("Batch: input=%zu removed=%zu written=%zu; jobs > %d: %zu\n",
+               count, count - unique, unique, threshold, found) < 0
+        || !write_events(stdout, hits, found))
     {
-        print_event(hits[i]);
+        return false;
     }
-}
-
-static void print_event(Event event)
-{
-    printf("Time: %02d:%02d\n", event.h, event.m);
-    printf("Node: %d\n", event.node);
-    printf("Jobs: %d\n", event.jobs);
-    printf("Errors: %d\n", event.errors);
+    *written += unique;
+    return true;
 }
