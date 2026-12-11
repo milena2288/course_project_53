@@ -1,9 +1,6 @@
-#include <ctype.h>
-#include <errno.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 enum
@@ -115,20 +112,27 @@ int main(int argc, char **argv)
 
 static bool number(const char *text, int *out)
 {
-    if (!isdigit((unsigned char)text[0]))
+    if (text[0] == '\0')
     {
         return false;
     }
 
-    char *end;
-    errno = 0;
-    long value = strtol(text, &end, 10);
-    if (*end != '\0' || errno == ERANGE || value > INT_MAX)
+    int value = 0;
+    for (size_t i = 0; text[i] != '\0'; ++i)
     {
-        return false;
+        if (text[i] < '0' || text[i] > '9')
+        {
+            return false;
+        }
+        int digit = text[i] - '0';
+        if (value > (INT_MAX - digit) / 10)
+        {
+            return false;
+        }
+        value = value * 10 + digit;
     }
 
-    *out = (int)value;
+    *out = value;
     return true;
 }
 
@@ -149,7 +153,10 @@ static bool parse_event(const char *line, Event *out)
     }
 
     Event event;
-    if (!number(hour, &event.h) || event.h > 23 || !number(minute, &event.m) || event.m > 59 || !number(node, &event.node) || !number(jobs, &event.jobs) || !number(errors, &event.errors))
+    if (!number(hour, &event.h) || event.h > 23
+        || !number(minute, &event.m) || event.m > 59
+        || !number(node, &event.node) || !number(jobs, &event.jobs)
+        || !number(errors, &event.errors))
     {
         return false;
     }
