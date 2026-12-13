@@ -30,7 +30,8 @@ int main(int argc, char **argv)
     int threshold = 10;
     if (argc > 3 || (argc >= 2 && !number(argv[1], &threshold)))
     {
-        fputs("Usage: archive [nonnegative_threshold [new_archive_path]]\n", stderr);
+        fputs("Usage: archive [nonnegative_threshold [new_archive_path]]\n"
+              "Example: archive 10 run2.txt\n", stderr);
         return 1;
     }
     const char *path = argc == 3 ? argv[2] : "archive.txt";
@@ -38,6 +39,7 @@ int main(int argc, char **argv)
     if (archive == NULL)
     {
         perror(path);
+        fputs("Choose a new file name in a writable folder.\n", stderr);
         return 1;
     }
 
@@ -49,6 +51,11 @@ int main(int argc, char **argv)
     size_t received = 0;
     size_t invalid = 0;
 
+    fprintf(stderr, "Document service | jobs > %d | archive: %s\n"
+            "Enter one event per line: HH:MM node jobs errors\n"
+            "Example: 09:00 1 12 3\n"
+            "Finish keyboard input: Ctrl+Z then Enter on Windows, Ctrl+D on Unix.\n",
+            threshold, path);
     while (fgets(line, sizeof line, stdin))
     {
         ++received;
@@ -68,7 +75,10 @@ int main(int argc, char **argv)
         if (too_long || !parse_event(line, &event))
         {
             ++invalid;
-            fprintf(stderr, "Invalid line %zu\n", received);
+            fprintf(stderr, "Invalid line %zu: %s\n", received,
+                    too_long ? "limit is 127 characters."
+                             : "expected H:MM or HH:MM (00:00 to 23:59), then three "
+                               "nonnegative integers: node jobs errors. Example: 09:00 1 12 3");
             continue;
         }
         buffer[count++] = event;
