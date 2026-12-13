@@ -55,6 +55,7 @@ int main(int argc, char **argv)
         bool too_long = false;
         if (!strchr(line, '\n'))
         {
+            /* Дочитываем остаток длинной строки, чтобы учесть её один раз. */
             int ch = getchar();
             too_long = ch != EOF && ch != '\n';
             while (ch != EOF && ch != '\n')
@@ -87,6 +88,7 @@ int main(int argc, char **argv)
         perror("Input");
         ok = false;
     }
+    /* По окончании ввода записываем остаток партии. */
     if (ok && count > 0)
     {
         ok = process_batch(archive, buffer, count, threshold, &written);
@@ -125,6 +127,7 @@ static bool number(const char *text, int *out)
             return false;
         }
         int digit = text[i] - '0';
+        /* Проверяем границу до умножения, пока результат помещается в int. */
         if (value > (INT_MAX - digit) / 10)
         {
             return false;
@@ -183,6 +186,7 @@ static size_t filter_duplicates(const Event input[], size_t count, Event kept[])
     for (size_t i = 0; i < count; ++i)
     {
         size_t j = 0;
+        /* Сравниваем только с сохранёнными записями текущей партии. */
         while (j < used && !is_duplicate(input[i], kept[j]))
         {
             ++j;
@@ -214,6 +218,7 @@ static void sort_errors(Event events[], size_t count)
     {
         Event key = events[i];
         size_t j = i;
+        /* При равном числе ошибок сохраняется порядок поступления. */
         while (j > 0 && events[j - 1].errors < key.errors)
         {
             events[j] = events[j - 1];
